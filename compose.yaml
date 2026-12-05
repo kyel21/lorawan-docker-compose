@@ -1,0 +1,110 @@
+name: lorawan-team-lab
+services:
+  chirpstack:
+    image: chirpstack/chirpstack:4
+    command: -c /lab-config
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mosquitto:
+        condition: service_started
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      LAB_DB_PASSWORD: ${LAB_DB_PASSWORD:?Run Init-Lab.ps1 first}
+      LAB_CHIRPSTACK_SECRET: ${LAB_CHIRPSTACK_SECRET:?Run Init-Lab.ps1 first}
+    volumes:
+      - ./chirpstack.toml:/lab-config/chirpstack.toml:ro
+      - ./region_as923.toml:/lab-config/region_as923.toml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  chirpstack-gateway-bridge:
+    image: chirpstack/chirpstack-gateway-bridge:4
+    depends_on:
+      - mosquitto
+    environment:
+      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: 'as923/gateway/{{ .GatewayID }}/event/{{ .EventType }}'
+      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: 'as923/gateway/{{ .GatewayID }}/state/{{ .StateType }}'
+      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: 'as923/gateway/{{ .GatewayID }}/command/#'
+    volumes:
+      - ./chirpstack-gateway-bridge.toml:/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml:ro
+    ports:
+      - "127.0.0.1:1700:1700/udp"
+    restart: unless-stopped
+
+  chirpstack-rest-api:
+    image: chirpstack/chirpstack-rest-api:4
+    command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
+    depends_on:
+      - chirpstack
+    ports:
+      - "127.0.0.1:8090:8090"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:14-alpine
+    environment:
+      POSTGRES_USER: chirpstack
+      POSTGRES_DB: chirpstack
+      POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:?Run Init-Lab.ps1 first}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U chirpstack -d chirpstack"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - ./01-extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save 300 1 --save 60 100 --appendonly no
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports:
+      - "127.0.0.1:1883:1883"
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    environment:
+      discovery.type: single-node
+      node.store.allow_mmap: "false"
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - elastic-data:/usr/share/elasticsearch/data
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.7
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5601:5601"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  elastic-data:
