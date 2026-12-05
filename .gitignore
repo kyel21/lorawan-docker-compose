@@ -5,3 +5,4 @@
 *.key
 *.log
 *.zip
+.lab-state/
