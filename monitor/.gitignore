@@ -1,0 +1,7 @@
+# Du lieu chay ra, thong tin nhay cam
+raw*.jsonl
+events.jsonl
+deadletter.jsonl
+*.env
+.env*
+__pycache__/
