@@ -128,6 +128,18 @@ services:
       - monitor-data:/data
     restart: unless-stopped
 
+  kibana-init:
+    # Chay mot lan: nhap dashboard LoRaWAN SIEM vao Kibana (thu lai cho den khi Kibana san sang)
+    image: curlimages/curl:8.10.1
+    depends_on:
+      - kibana
+    volumes:
+      - ./monitor/kibana:/kibana:ro
+    restart: "no"
+    command: >
+      sh -c 'until curl -sf -X POST "http://kibana:5601/api/saved_objects/_import?overwrite=true"
+      -H "kbn-xsrf: true" --form file=@/kibana/lorawan_siem.ndjson; do sleep 5; done; echo; echo kibana-init xong'
+
 volumes:
   postgres-data:
   redis-data:
