@@ -104,7 +104,32 @@ services:
       - "127.0.0.1:5601:5601"
     restart: unless-stopped
 
+  monitor:
+    # Pipeline cua vai C: MQTT -> chuan hoa -> Elasticsearch (+ engine D neu bat plugin)
+    build: ./monitor
+    depends_on:
+      mosquitto:
+        condition: service_started
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      MQTT_HOST: mosquitto
+      ES_URL: http://elasticsearch:9200
+      D_ENGINE_DIR: /engine
+      LAB_SCENARIO: ${LAB_SCENARIO:-}
+      LAB_RUN_ID: ${LAB_RUN_ID:-}
+      # De trong = chi thu log. Dat MONITOR_PLUGIN=d_adapter (trong .env) de chay engine D.
+      MONITOR_PLUGIN: ${MONITOR_PLUGIN:-}
+    command: >
+      sh -c 'python -u pipeline.py --deadletter /data/deadletter.jsonl
+      $${MONITOR_PLUGIN:+--plugin $$MONITOR_PLUGIN}'
+    volumes:
+      - ./monitor/engine:/engine:ro
+      - monitor-data:/data
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   redis-data:
   elastic-data:
+  monitor-data:
