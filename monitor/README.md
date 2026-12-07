@@ -63,6 +63,37 @@ Goi **co o gateway nhung khong co o ChirpStack** nghia la ChirpStack da tu choi 
 Module Python co ham `handle(event) -> list[dict]` tra ve canh bao. Xem `examples/plugin_example.py`.
 Canh bao duoc ghi vao `lorawan-alerts-YYYY.MM.DD`.
 
+## Noi voi Detection Engine cua D (`d_adapter.py`)
+
+`detection_engine.py` cua D nhan su kien phang (`uplink`, `join_request`, `join_accept`, `mic_error`, `fcnt_error`).
+`d_adapter.py` doi su kien chuan hoa cua C thanh dang do (xem docstring dau file) va co the chay engine cua D ngay trong pipeline.
+
+```powershell
+# Live: dat thu muc chua detection_engine.py cua D, roi chay pipeline kem adapter
+$env:D_ENGINE_DIR="D:\duong\dan\toi\thu-muc-cua-D"
+$env:LAB_ALERTS_OUT="alerts.jsonl"        # (tuy chon) canh bao dang JSONL cho evaluate.py
+$env:LAB_SCENARIO="fcnt-replay"; $env:LAB_RUN_ID="r1"
+python pipeline.py --plugin d_adapter
+
+# Theo lo, tren file da chuan hoa (khong can ES/MQTT)
+python decode.py raw.jsonl -o events.jsonl --tz 7
+python d_adapter.py events.jsonl --engine-events engine_events.jsonl --alerts alerts.jsonl
+python evaluate.py --alerts alerts.jsonl --labels labels.csv     # cua D
+```
+
+Cach adapter xu ly (can doi chieu voi du lieu that khi B co kich ban tan cong):
+- Goi du lieu o gateway chi co DevAddr -> hoc bang DevAddr -> DevEUI tu su kien ChirpStack.
+- Moi goi gateway nghe thay duoc cho 3 giay xem ChirpStack co chap nhan khong (khop DevAddr + FCnt16):
+  chap nhan -> `uplink`; bi tu choi nhung FCnt <= moc cu -> `uplink` (R1 bat lap/giam);
+  bi tu choi, FCnt moi hon -> `mic_error` (R3, la **suy doan**: nghi MIC sai); DevAddr la -> `unknown_devaddr`.
+- Hai gateway nghe cung 1 goi (khac gateway, trong 1 giay) chi tinh 1 lan, tranh R1 bao nham "FCnt lap".
+- Log ChirpStack `UPLINK_F_CNT_*` -> `fcnt_error`, `UPLINK_MIC` -> `mic_error` (neu ChirpStack phat len MQTT).
+
+Han che da biet:
+- Khong tron du lieu cua 2 lab (A va local) vi cung DevEUI nhung FCnt khac nhau se lam R1 bao nham.
+- ABP khoi dong lai (FCnt ve 0 ma khong Join) se bi R1 bao; dung trong 3.6 de xu ly.
+- `mic_error` suy ra co the lan voi cac ly do tu choi khac (vi du DevAddr dung nhung khoa sai); can xac minh voi kich ban cua B.
+
 ## Luu y
 
 - `sniff.py` ghi `ts` theo gio may (UTC+7); `decode.py --tz 7` doi ve UTC. Khi chay live, pipeline dung gio UTC.

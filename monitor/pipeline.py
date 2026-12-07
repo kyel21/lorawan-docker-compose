@@ -65,6 +65,15 @@ EVENT_MAPPING = {"properties": {
 }}
 
 
+# Alert: cac truong dung de loc/thong ke tren Kibana de la keyword, con lai de dynamic.
+ALERT_MAPPING = {"dynamic": True, "properties": {
+    "@timestamp": {"type": "date"}, "timestamp": {"type": "date"},
+    "alert_id": KW, "event_id": KW, "dev_eui": KW,
+    "rule": KW, "rule_id": KW, "rule_name": KW, "severity": KW, "status": KW,
+    "reasons": {"type": "text", "fields": {"raw": KW}},
+    "labels": {"properties": {"scenario": KW, "run_id": KW}},
+}}
+
 # ------------------------------------------------------------ Elasticsearch
 class ES:
     def __init__(self, url, dry_run=False):
@@ -86,7 +95,7 @@ class ES:
     def setup(self):
         if self.dry:
             return
-        for name, mapping in ((EVENT_INDEX, EVENT_MAPPING), (ALERT_INDEX, {"dynamic": True})):
+        for name, mapping in ((EVENT_INDEX, EVENT_MAPPING), (ALERT_INDEX, ALERT_MAPPING)):
             tpl = {"index_patterns": [name + "-*"], "priority": 200,
                    "template": {"settings": {"number_of_shards": 1, "number_of_replicas": 0},
                                 "mappings": mapping}}
@@ -194,6 +203,8 @@ class Pipeline:
                             for al in self.plugin.handle(ev) or []:
                                 al.setdefault("@timestamp", ev["@timestamp"])
                                 al.setdefault("event_id", ev["event_id"])
+                                if ev.get("labels"):
+                                    al.setdefault("labels", ev["labels"])
                                 aid = "%s-%s" % (ev["event_id"], al.get("rule", "x"))
                                 buf.append((ALERT_INDEX + "-" + day, aid, al))
                                 self.stats["alerts"] += 1
